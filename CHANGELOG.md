@@ -1,10 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.9.4 — 2026-11-30
+
+### Fixed
+
+- Ticking a task is decided in the database: when two requests tick the same open task at once (a double click, or client and coach at the same time), only one of them completes it and announces it. The other returns the task as it is now.
+- A failed cleanup of a refused submission no longer replaces the original error. The original failure is thrown; a cleanup that fails too is logged with what was left behind.
+- A recording of a removed task that cannot be removed from its container is logged as an error, with container and path, for the manual clean-up.
+- An import date that cannot be read is still stored empty, but the import now logs a warning, because an empty expiry reads as "never expires".
+- Several failures that were silently swallowed are now logged: the LeadHub contact lookup, the owner lookup and the owner list, the payment lines of an incoming payment, and payments that open no room (no address, no product handle, or no coaching product, the last one at debug level).
 
 ### Changed
 
-- The Control Panel room page (`/cp/client-rooms/{room}`) now asks the setup guard of `goldnead/statamic-brand-context` 1.27 or newer first: on a database whose migrations have not run it shows the same setup screen as the listing instead of an HTTP 500. brand-context stays optional (`suggest`); without it, or with an older version, the page behaves as before. No migration, no new config key.
+- The Control Panel room page (`/cp/client-rooms/{room}`) now asks the setup guard of `goldnead/statamic-brand-context` 1.27 or newer first: on a database whose migrations have not run it shows the same setup screen as the listing instead of an HTTP 500. brand-context stays optional (`suggest`); without it, or with an older version, the page behaves as before.
+
+### Upgrading
+
+- No migration, no new config key. The Control-Panel bundle is unchanged. Patch release: the changes are log output and error handling, and the room page setup guard.
 
 ## 0.9.3 — 2026-11-16
 
