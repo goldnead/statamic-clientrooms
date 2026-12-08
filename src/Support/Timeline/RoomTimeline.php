@@ -136,7 +136,12 @@ class RoomTimeline
             $entries = array_merge($entries, $own);
         }
 
-        usort($entries, fn (array $a, array $b): int => strcmp((string) $b['at'], (string) $a['at']) ?: strcmp((string) $b['id'], (string) $a['id']));
+        usort($entries, function (array $a, array $b): int {
+            $aTimestamp = $a['at'] === null ? PHP_INT_MIN : strtotime($a['at']);
+            $bTimestamp = $b['at'] === null ? PHP_INT_MIN : strtotime($b['at']);
+
+            return ($bTimestamp <=> $aTimestamp) ?: strcmp($b['id'], $a['id']);
+        });
 
         $total = count($entries);
         $times = array_values(array_filter(array_map(fn (array $e) => $e['at'], $entries)));
@@ -147,8 +152,8 @@ class RoomTimeline
             'sources' => $sources,
             'failed' => $failed,
             'stats' => [
-                'first_contact_at' => $times !== [] ? min($times) : null,
-                'last_contact_at' => $times !== [] ? max($times) : null,
+                'first_contact_at' => $times !== [] ? end($times) : null,
+                'last_contact_at' => $times[0] ?? null,
                 'purchase_count' => count(array_filter($entries, fn (array $e) => $e['source'] === 'payments')),
             ],
             'total' => $total,
@@ -194,13 +199,22 @@ class RoomTimeline
     /** @return list<array<string, mixed>>|null */
     protected function bookingEntries(string $email): ?array
     {
-        if (! class_exists('\Goldnead\StatamicBooking\Models\Booking') || ! Schema::hasTable('bookings')) {
+        // A string, not `Booking::class`: booking is optional, and static
+        // analysis runs without it installed.
+        if (! class_exists('\Goldnead\StatamicBooking\Models\Booking')) {
             return null;
         }
 
-        $rows = DB::table('bookings')
+        $table = (string) config('statamic-booking.table', 'bookings');
+
+        if (! Schema::hasTable($table)) {
+            return null;
+        }
+
+        $rows = DB::table($table)
             ->select(['id', 'endpoint', 'status', 'scheduled_at', 'cancelled_at', 'duration_minutes'])
             ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+            ->where('status', '!=', 'held')
             ->orderByDesc('scheduled_at')
             ->limit(200)
             ->get();
@@ -222,6 +236,7 @@ class RoomTimeline
                 detail: $row->duration_minutes !== null
                     ? [['label' => __('statamic-clientrooms::messages.timeline_duration'), 'value' => $row->duration_minutes.' min']]
                     : [],
+                sourceTimezone: 'UTC',
             );
         }
 
@@ -237,13 +252,17 @@ class RoomTimeline
      * @param  list<array{label: string, value: string}>  $detail
      * @return array<string, mixed>
      */
-    protected function entry(string $id, string $source, string $kind, ?string $at, string $summary, ?array $badge = null, ?array $amount = null, array $detail = []): array
+    protected function entry(string $id, string $source, string $kind, ?string $at, string $summary, ?array $badge = null, ?array $amount = null, array $detail = [], ?string $sourceTimezone = null): array
     {
         $carbon = null;
 
         if ($at !== null) {
             try {
-                $carbon = Carbon::parse($at);
+                $carbon = Carbon::parse($at, $sourceTimezone);
+
+                if ($sourceTimezone !== null) {
+                    $carbon->setTimezone(config('app.timezone'));
+                }
             } catch (Throwable) {
                 $carbon = null;
             }
