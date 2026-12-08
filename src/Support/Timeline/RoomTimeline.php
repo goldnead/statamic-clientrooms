@@ -5,7 +5,6 @@ namespace Goldnead\ClientRooms\Support\Timeline;
 use Carbon\Carbon;
 use Goldnead\ClientRooms\Models\ClientRoom;
 use Goldnead\ClientRooms\Support\Contacts;
-use Goldnead\StatamicBooking\Models\Booking;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -200,15 +199,13 @@ class RoomTimeline
     /** @return list<array<string, mixed>>|null */
     protected function bookingEntries(string $email): ?array
     {
-        $booking = Booking::class;
-
-        if (! class_exists($booking)) {
+        // A string, not `Booking::class`: booking is optional, and static
+        // analysis runs without it installed.
+        if (! class_exists('\Goldnead\StatamicBooking\Models\Booking')) {
             return null;
         }
 
-        $table = method_exists($booking, 'tableName')
-            ? $booking::tableName()
-            : config('statamic-booking.table', 'bookings');
+        $table = (string) config('statamic-booking.table', 'bookings');
 
         if (! Schema::hasTable($table)) {
             return null;
