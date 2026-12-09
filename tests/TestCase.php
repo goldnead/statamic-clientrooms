@@ -6,6 +6,7 @@ use Goldnead\ClientRooms\Models\ClientRoom;
 use Goldnead\ClientRooms\ServiceProvider;
 use Goldnead\ClientRooms\Tests\Fakes\FakeBrandManager;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Statamic\Facades\AssetContainer;
@@ -25,6 +26,9 @@ abstract class TestCase extends AddonTestCase
 
     protected string $addonServiceProvider = ServiceProvider::class;
 
+    /** Where this test's roles.yaml and groups.yaml go; removed again in tearDown. */
+    private ?string $usersDirectory = null;
+
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
@@ -40,6 +44,16 @@ abstract class TestCase extends AddonTestCase
         if ($this->registerGuardAlias && class_exists($guard)) {
             $app['router']->aliasMiddleware($guard::ALIAS, $guard);
         }
+
+        // Roles and groups live in YAML files. By default those are the files
+        // in the Testbench skeleton under vendor/, which every run adds to and
+        // nothing removes. Statamic builds one stache index per role on every
+        // user save, so after some runs the first save of each test took about
+        // five seconds. A file of their own per test keeps the suite at the
+        // speed of its first run.
+        $this->usersDirectory = sys_get_temp_dir().'/clientrooms-tests-'.getmypid().'-'.uniqid();
+        $app['config']->set('statamic.users.repositories.file.paths.roles', $this->usersDirectory.'/roles.yaml');
+        $app['config']->set('statamic.users.repositories.file.paths.groups', $this->usersDirectory.'/groups.yaml');
 
         $app['config']->set('database.default', 'testing');
         $app['config']->set('statamic.system.multisite', false);
@@ -97,6 +111,10 @@ abstract class TestCase extends AddonTestCase
         Storage::fake('clientrooms_test');
 
         parent::tearDown();
+
+        if ($this->usersDirectory !== null && is_dir($this->usersDirectory)) {
+            (new Filesystem)->deleteDirectory($this->usersDirectory);
+        }
     }
 
     protected function room(array $overrides = []): ClientRoom
