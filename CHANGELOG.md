@@ -10,6 +10,10 @@
 
 - The default disk is now `clientrooms` (`storage/app/clientrooms`), no longer `local`. Existing containers stay where they are. Add the folder to your backups and shared deploy directories.
 
+### Fixed
+
+- The fallback room timeline reads the booking table configured by statamic-booking, displays UTC appointment times in the app timezone, and excludes unpaid holds.
+
 ## 0.9.4 — 2026-11-30
 
 ### Fixed
