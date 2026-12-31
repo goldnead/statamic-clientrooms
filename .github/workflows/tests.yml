@@ -61,6 +61,29 @@ jobs:
       - name: Run tests
         run: vendor/bin/phpunit
 
+  # brand-context is a suggest. The matrix above runs with it (require-dev);
+  # this leg removes it, which is the install of a customer who never added it.
+  standalone:
+    runs-on: ubuntu-latest
+    name: Without brand-context
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, intl, fileinfo
+          coverage: none
+
+      - run: composer remove --dev goldnead/statamic-brand-context --no-interaction --no-update
+
+      - run: composer update --prefer-dist --no-interaction
+
+      - run: test ! -d vendor/goldnead/statamic-brand-context
+
+      - run: vendor/bin/phpunit
+
   lint:
     runs-on: ubuntu-latest
     name: Code style
@@ -132,6 +155,15 @@ jobs:
         with:
           php-version: '8.3'
           coverage: none
+
+      # The committed bundle inlines code from the @statamic/cms npm package, which
+      # comes from the installed statamic/cms Composer package. composer.lock is not
+      # committed, so an unpinned install pulls whatever Statamic released last and the
+      # fresh build drifts from the committed dist with no source change (6.42.0 -> 6.44.0
+      # did exactly that). Pin the version the dist was built against. To bump: change the
+      # version here, rebuild with `npm ci && npm run build`, commit dist together with this file.
+      - name: Pin statamic/cms to the dist build version
+        run: composer require "statamic/cms:6.45.0" --no-update --no-interaction
 
       # `@statamic/cms` is installed from the vendor directory, so Composer has
       # to run before npm.
