@@ -65,10 +65,22 @@ abstract class TestCase extends AddonTestCase
         // leak their decision into each other.
         Model::clearBootedModels();
 
+        Storage::fake('clientrooms_test');
+    }
+
+    /**
+     * The addon's own tables and the test bed's.
+     *
+     * This hook, not setUp(), on purpose: a loadMigrationsFrom() call made
+     * after parent::setUp() sees the database already set up, migrates the
+     * paths on top and rolls them back in tearDown, which makes every test pay
+     * for a full migration. Here they join the migration the test bed runs
+     * anyway.
+     */
+    protected function defineDatabaseMigrations(): void
+    {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadMigrationsFrom(__DIR__.'/database/migrations');
-
-        Storage::fake('clientrooms_test');
     }
 
     /**
