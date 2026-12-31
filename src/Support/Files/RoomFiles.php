@@ -4,9 +4,11 @@ namespace Goldnead\ClientRooms\Support\Files;
 
 use Goldnead\ClientRooms\Models\ClientRoom;
 use Goldnead\ClientRooms\Models\ClientRoomFile;
+use Goldnead\ClientRooms\Models\ClientRoomTaskSubmissionFile;
 use Goldnead\ClientRooms\Support\Brands;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use InvalidArgumentException;
 use RuntimeException;
@@ -55,17 +57,25 @@ class RoomFiles
         return (string) config('statamic-clientrooms.disk', 'clientrooms');
     }
 
-    /**
-     * Whether the configured disk can be reached without a signature. Three
-     * ways, and Statamic's `AssetContainer::private()` sees only the first:
-     * a `url`, public visibility (Laravel's `ServeFile` asks for a signature
-     * only while private), or a local root inside the document root, where
-     * the web server answers before Laravel does. Same check as
-     * `MagnetAssets::diskIsPublic()` in statamic-lead-magnets.
-     */
-    public function diskIsPublic(): bool
+    /** The disk the brand's container really uses; the configured one until it exists. */
+    public function containerDiskHandle(int $brandId = Brands::NONE): string
     {
-        $config = (array) config('filesystems.disks.'.$this->diskHandle());
+        $container = $this->container($brandId);
+
+        return $container instanceof StatamicContainer ? (string) $container->diskHandle() : $this->diskHandle();
+    }
+
+    /**
+     * Whether a disk (by default the configured one) can be reached without a
+     * signature. Three ways, and Statamic's `AssetContainer::private()` sees
+     * only the first: a `url`, public visibility (Laravel's `ServeFile` asks
+     * for a signature only while private), or a local root inside the document
+     * root or a `filesystems.links` target, where the web server answers
+     * before Laravel does.
+     */
+    public function diskIsPublic(?string $handle = null): bool
+    {
+        $config = (array) config('filesystems.disks.'.($handle ?? $this->diskHandle()));
 
         if (($config['url'] ?? null) !== null || ($config['visibility'] ?? null) === 'public') {
             return true;
@@ -76,9 +86,46 @@ class RoomFiles
         }
 
         $root = realpath((string) ($config['root'] ?? '')) ?: (string) ($config['root'] ?? '');
-        $public = realpath(public_path()) ?: public_path();
 
-        return $root !== '' && str_starts_with($root.DIRECTORY_SEPARATOR, rtrim($public, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR);
+        if ($root === '') {
+            return false;
+        }
+
+        foreach ([public_path(), ...array_values((array) config('filesystems.links', []))] as $served) {
+            $served = realpath((string) $served) ?: (string) $served;
+
+            if (str_starts_with($root.DIRECTORY_SEPARATOR, rtrim($served, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The disk a container that has to be created goes on. Files recorded for
+     * this handle that sit on `local` (the default before `clientrooms`) keep
+     * their disk, or a container whose definition got lost would be recreated
+     * next to them and every download would answer 404.
+     */
+    protected function diskForNewContainer(string $handle): string
+    {
+        $configured = $this->diskHandle();
+
+        if ($configured === 'local' || ! is_array(config('filesystems.disks.local')) || $this->diskIsPublic('local')) {
+            return $configured;
+        }
+
+        $paths = ClientRoomFile::withoutGlobalScopes()->where('container', $handle)->latest('id')->limit(20)->pluck('path')
+            ->concat(ClientRoomTaskSubmissionFile::withoutGlobalScopes()->where('container', $handle)->latest('id')->limit(20)->pluck('path'));
+
+        foreach ($paths as $path) {
+            if (! Storage::disk($configured)->exists($path) && Storage::disk('local')->exists($path)) {
+                return 'local';
+            }
+        }
+
+        return $configured;
     }
 
     /**
@@ -87,15 +134,18 @@ class RoomFiles
      */
     public function ensureContainer(int $brandId = Brands::NONE): bool
     {
-        if ($this->container($brandId) !== null) {
-            return false;
-        }
+        $exists = $this->container($brandId) !== null;
+        $disk = $exists ? $this->containerDiskHandle($brandId) : $this->diskForNewContainer($this->containerHandle($brandId));
 
-        if ($this->diskIsPublic()) {
+        if ($this->diskIsPublic($disk)) {
             throw new RuntimeException(sprintf(
                 'statamic-clientrooms: the disk [%s] is public (URL, public visibility, or a root below public/). Client documents need a private disk.',
-                $this->diskHandle(),
+                $disk,
             ));
+        }
+
+        if ($exists) {
+            return false;
         }
 
         $title = __('statamic-clientrooms::messages.container_title');
@@ -109,7 +159,7 @@ class RoomFiles
 
         // `disk()` is on the class, not on the contract the facade promises.
         if ($container instanceof StatamicContainer) {
-            $container->disk($this->diskHandle());
+            $container->disk($disk);
         }
 
         $container->save();

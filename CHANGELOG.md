@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Client documents never go onto a publicly reachable disk. `clientrooms:install` and the first upload refuse a disk with a URL, public visibility, or a root below `public/` or a `filesystems.links` target, also when the container already exists.
+
+### Upgrading
+
+- The default disk is now `clientrooms` (`storage/app/clientrooms`), no longer `local`. Existing containers stay where they are. Add the folder to your backups and shared deploy directories.
+
 ## 0.9.4 — 2026-11-30
 
 ### Fixed
