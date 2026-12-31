@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Security
+
+- Client documents never go onto a publicly reachable disk. `clientrooms:install` and the first upload refuse a disk with a URL, public visibility, or a root below `public/` or a `filesystems.links` target, also when the container already exists.
+
+### Upgrading
+
+- The default disk is now `clientrooms` (`storage/app/clientrooms`), no longer `local`. Existing containers stay where they are. Add the folder to your backups and shared deploy directories.
+
 ### Fixed
 
 - The fallback room timeline reads the booking table configured by statamic-booking, displays UTC appointment times in the app timezone, and excludes unpaid holds.

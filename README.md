@@ -44,7 +44,7 @@ Nothing else in the suite is required. Payments, LeadHub, Booking and Brand Cont
 - PHP 8.2 or newer
 - Statamic 6 (Laravel 12 or 13)
 - A database: MySQL or SQLite. The five tables are the addon.
-- A disk for the documents. The default `local` disk of every Laravel install will do.
+- A private disk for the documents. The addon defines its own, `clientrooms` (`storage/app/clientrooms`).
 
 ## Install
 
@@ -57,14 +57,16 @@ php please vendor:publish --tag=statamic-clientrooms-config
 
 The migration is the addon; nothing works without it. `clientrooms:install` creates the asset
 container named in `config/statamic-clientrooms.php` (`clientrooms`) on the configured disk. The
-default disk is `local`, which has no public URL — client documents should not have one.
+default disk is `clientrooms`, which the addon defines itself: no URL, not served. A public disk is
+refused. Keep `storage/app/clientrooms` in your backups and in the shared folders of your deploy.
+A container that already exists stays on the disk it has.
 
 ## Configuration
 
 ```php
 // config/statamic-clientrooms.php
 'container' => 'clientrooms',
-'disk' => 'local',
+'disk' => 'clientrooms',
 
 // Which paid product opens a room. Kinds are `type` values from statamic-products.
 'open_on_product_types' => ['sessions'],
